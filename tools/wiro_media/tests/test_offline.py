@@ -165,7 +165,7 @@ def test_llm_text_is_returned_as_text():
         "outputs": [{"contenttype": "raw", "content": {"raw": "Hi"}}],
         "debugoutput": "Hi there",
     }
-    messages = list(deliver(Recorder(), WiroClient({"api_key": "k"}), task, "openai/gpt-5-nano"))
+    messages = list(deliver(Recorder(), WiroClient({"api_key": "k"}), task, "openai/gpt-6-luna"))
     assert ("text", "Hi there") in messages
     assert messages[-1][0] == "json" and messages[-1][1]["text"] == "Hi there"
 

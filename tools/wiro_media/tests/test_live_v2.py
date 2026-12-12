@@ -83,7 +83,7 @@ def demo_speech():
 @pytest.mark.parametrize(
     "name,cls,expected",
     [
-        ("edit_image", "EditImageTool", "openai/gpt-image-2"),
+        ("edit_image", "EditImageTool", "openai/gpt-image-2-6-sunburst"),
         ("upscale_image", "UpscaleImageTool", "xinntao/real-esrgan"),
         ("remove_background", "RemoveBackgroundTool", "wiro/remove-background"),
         ("image_to_video", "ImageToVideoTool", "bytedance/seedance-v1-pro-fast"),
@@ -112,7 +112,11 @@ def test_edit_image(credentials):
     source = FakeFile(png(256, 256, (240, 240, 240), (220, 30, 30)), "image/png", "square.png")
     out = run(
         tool("edit_image", "EditImageTool", credentials),
-        {"images": [source], "prompt": "Turn the red square into a blue circle.", "model": "openai/gpt-image-2"},
+        {
+            "images": [source],
+            "prompt": "Turn the red square into a blue circle.",
+            "model": "openai/gpt-image-2-6-sunburst",
+        },
     )
     assert out["blobs"] and out["blobs"][0][1]["mime_type"].startswith("image/")
     assert out["json"][-1]["cost_usd"]
@@ -200,8 +204,8 @@ def temp_workflow(credentials):
     contents = {
         "version": "1",
         "nodes": {
-            "node-answer": step("node-answer", "openai/gpt-5-nano", {"prompt": "$input.prompt"}, 350),
-            "node-image": step("node-image", "openai/gpt-image-2", image, 350),
+            "node-answer": step("node-answer", "openai/gpt-6-luna", {"prompt": "$input.prompt"}, 350),
+            "node-image": step("node-image", "openai/gpt-image-2-6-sunburst", image, 350),
             "output": {
                 "id": "output",
                 "type": "display",

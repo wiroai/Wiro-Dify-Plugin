@@ -24,7 +24,7 @@ from dify_plugin.errors.model import CredentialsValidateFailedError
 
 from provider_loader import new_provider
 
-CHEAP = "openai/gpt-5-nano"
+CHEAP = "openai/gpt-6-luna"
 FAST = {"reasoning_effort": "low", "max_tokens": 1200}
 
 
@@ -194,4 +194,4 @@ def test_hand_added_model_must_exist(llm, credentials):
     with pytest.raises(CredentialsValidateFailedError, match="does not list"):
         llm.validate_credentials("acme/not-a-real-model", credentials)
     with pytest.raises(CredentialsValidateFailedError, match="owner/model"):
-        llm.validate_credentials("gpt-5-nano", credentials)
+        llm.validate_credentials("gpt-6-luna", credentials)
