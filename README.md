@@ -39,7 +39,7 @@ Both plugins check the key with a free request before saving it.
 
 **Chat with any gateway model.** Pick `wiro` models such as `openai/gpt-5-4-mini`, `claude/sonnet-5` or `google/gemini-3-5-flash` in a chatbot, an agent or an LLM node. Structured output, tool calling, images and PDF files work on the models that support them.
 
-**Generate an image in a workflow.** Add the Generate Image tool, choose a model such as `google/nano-banana-2` or `openai/gpt-image-2`, and connect its `files` output to the End node.
+**Generate an image in a workflow.** Add the Generate Image tool, choose a model such as `google/nano-banana-2` or `openai/gpt-image-2-6-sunburst`, and connect its `files` output to the End node.
 
 ![A Dify workflow that writes an image prompt with a Wiro AI chat model and makes the image with Generate Image, showing the result and its cost](docs/screenshots/dify-workflow-image.webp)
 

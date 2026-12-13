@@ -59,4 +59,4 @@ def test_voice_model_added_by_id(tts, credentials):
     schema = tts.get_customizable_model_schema("elevenlabs/eleven-v4-turbo", dict(credentials))
     assert len(schema.model_properties[ModelPropertyKey.VOICES]) > 5
     with pytest.raises(CredentialsValidateFailedError):
-        tts.validate_credentials("openai/gpt-image-2", dict(credentials))
+        tts.validate_credentials("openai/gpt-image-2-6-sunburst", dict(credentials))

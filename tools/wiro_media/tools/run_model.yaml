@@ -15,8 +15,8 @@ parameters:
     label:
       en_US: Model ID
     human_description:
-      en_US: The model's ID in owner/model form, for example openai/gpt-image-2. Search Models finds them.
-    llm_description: The model ID in owner/model form, for example openai/gpt-image-2.
+      en_US: The model's ID in owner/model form, for example openai/gpt-image-2-6-sunburst. Search Models finds them.
+    llm_description: The model ID in owner/model form, for example openai/gpt-image-2-6-sunburst.
   - name: parameters
     type: string
     required: false

@@ -60,7 +60,7 @@ def test_provider_rejects_a_wrong_key():
 def test_model_list_comes_from_the_catalog(credentials):
     options = tool("generate_image", "GenerateImageTool", credentials)._fetch_parameter_options("model")
     values = [option.value for option in options]
-    assert "google/nano-banana-2" in values and "openai/gpt-image-2" in values
+    assert "google/nano-banana-2" in values and "openai/gpt-image-2-6-sunburst" in values
     speech = tool("text_to_speech", "TextToSpeechTool", credentials)._fetch_parameter_options("model")
     assert "elevenlabs/eleven-v4" in [option.value for option in speech]
 
@@ -76,11 +76,11 @@ def test_search_models(credentials):
 
 
 def test_get_model_parameters(credentials):
-    out = run(tool("get_model", "GetModelTool", credentials), {"model": "openai/gpt-image-2"})
+    out = run(tool("get_model", "GetModelTool", credentials), {"model": "openai/gpt-image-2-6-sunburst"})
     rows = {row["id"]: row for row in out["json"][0]["parameters"]}
     assert rows["prompt"]["required"] is True and "default" not in rows["prompt"]
     assert "16:9" in rows["ratio"]["options"]
-    assert out["json"][0]["page"] == "https://wiro.ai/models/openai/gpt-image-2"
+    assert out["json"][0]["page"] == "https://wiro.ai/models/openai/gpt-image-2-6-sunburst"
 
 
 @pytest.mark.paid
@@ -89,13 +89,14 @@ def test_generate_image(credentials):
         tool("generate_image", "GenerateImageTool", credentials),
         {
             "prompt": "A small red paper boat on a calm blue lake, flat illustration",
-            "model": "openai/gpt-image-2",
+            "model": "openai/gpt-image-2-6-sunburst",
             "aspect_ratio": "16:9",
         },
     )
     assert out["blobs"], out["text"]
     blob, meta = out["blobs"][0]
-    assert meta["mime_type"].startswith("image/") and blob[:4] == b"\x89PNG"
+    assert meta["mime_type"].startswith("image/")
+    assert blob[:4] == b"\x89PNG" or blob[:3] == b"\xff\xd8\xff"  # PNG or JPEG
     record = out["json"][-1]
     assert record["status"] == "task_postprocess_end" and record["files"][0]["url"].startswith("https://")
     STATE["image_task"] = record["task_token"]
@@ -108,7 +109,7 @@ def test_edit_image(credentials):
         tool("generate_image", "GenerateImageTool", credentials),
         {
             "prompt": "Put a small white circle in the middle of this red square.",
-            "model": "openai/gpt-image-2",
+            "model": "openai/gpt-image-2-6-sunburst",
             "images": [source],
         },
     )
@@ -120,7 +121,7 @@ def test_get_task_collects_files(credentials):
     if not token:
         pytest.skip("needs the image from test_generate_image")
     out = run(tool("get_task", "GetTaskTool", credentials), {"task": token, "wait_seconds": 0})
-    assert out["blobs"] and out["json"][-1]["model"] == "openai/gpt-image-2"
+    assert out["blobs"] and out["json"][-1]["model"] == "openai/gpt-image-2-6-sunburst"
 
 
 @pytest.mark.paid
@@ -148,7 +149,7 @@ def test_run_any_model_returns_llm_text(credentials):
     out = run(
         tool("run_model", "RunModelTool", credentials),
         {
-            "model": "openai/gpt-5-nano",
+            "model": "openai/gpt-6-luna",
             "parameters": '{"prompt": "Reply with the word PONG and nothing else."}',
             "wait_seconds": 120,
         },

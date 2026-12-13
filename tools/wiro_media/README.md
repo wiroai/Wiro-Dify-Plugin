@@ -69,9 +69,9 @@ Run Any Model with an image model:
 {"prompt": "A paper boat on a calm lake, watercolor", "ratio": "16:9", "quality": "medium"}
 ```
 
-with the model ID `openai/gpt-image-2`. Required parameters you leave out get the model's catalog default where it has one.
+with the model ID `openai/gpt-image-2-6-sunburst`. Required parameters you leave out get the model's catalog default where it has one.
 
-Run Any Model with a chat model returns its text answer, for example the model ID `openai/gpt-5-nano` with `{"prompt": "Summarize this in one line: ..."}`.
+Run Any Model with a chat model returns its text answer, for example the model ID `openai/gpt-6-luna` with `{"prompt": "Summarize this in one line: ..."}`.
 
 Edit Image with a product photo and the prompt "Put the bottle on a marble table in soft morning light" returns the edited photo. Add Upscale Image and Remove Background after it for a large cutout of the product.
 
