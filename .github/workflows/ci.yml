@@ -43,8 +43,12 @@ jobs:
         run: |
           curl -fsSL -o dify "https://github.com/langgenius/dify-plugin-daemon/releases/download/${DIFY_CLI_VERSION}/dify-plugin-linux-amd64"
           chmod +x dify
-          mkdir -p dist
-          ./dify plugin package models/wiro -o dist/wiro.difypkg
-          ./dify plugin package tools/wiro_media -o dist/wiro_media.difypkg
-          unzip -l dist/wiro.difypkg | tail -n 1
-          unzip -l dist/wiro_media.difypkg | tail -n 1
+          DIFY_CLI=./dify scripts/package.sh
+          for pkg in dist/*.difypkg; do unzip -l "$pkg" | tail -n 1; done
+
+      - name: Upload the packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: difypkg
+          path: dist/*.difypkg
+          if-no-files-found: error
