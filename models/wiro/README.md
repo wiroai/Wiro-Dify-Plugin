@@ -38,7 +38,7 @@ In **Settings > Model Provider**, open **Default Models** and choose Wiro AI mod
 | --- | --- |
 | `elevenlabs/eleven-v4` | text to speech |
 | `elevenlabs/eleven-v4-turbo` | text to speech, at half the price of `elevenlabs/eleven-v4` |
-| `google/gemini-3-1-tts` | text to speech |
+| `google/gemini-3-8-flash-tts` | text to speech |
 | `wiro/kokoro-tts` | text to speech |
 | `elevenlabs/speech-to-text` | speech to text |
 | `openai/whisper-large-v3` | speech to text |
