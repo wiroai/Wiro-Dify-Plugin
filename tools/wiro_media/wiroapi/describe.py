@@ -39,9 +39,11 @@ def price_text(dynamic_price: Any) -> str:
         except json.JSONDecodeError:
             rows = []
     prices = []
+    image_fees = []
     for row in rows or []:
         try:
             prices.append((float(row.get("price")), str(row.get("priceMethod") or "")))
+            image_fees.append(float(row.get("priceInput") or 0))
         except (TypeError, ValueError, AttributeError):
             continue
     if not prices:
@@ -51,7 +53,12 @@ def price_text(dynamic_price: Any) -> str:
         unit = PER_RUN[next(iter(methods))]
         low = min(price for price, _ in prices)
         prefix = "from " if len({price for price, _ in prices}) > 1 else ""
-        return f"{prefix}${low:g} {unit}"
+        text = f"{prefix}${low:g} {unit}"
+        # With some models, each input image adds to the price of every output file.
+        if methods == {"per-output-file"} and any(image_fees):
+            prefix = "up to " if len(set(image_fees)) > 1 else ""
+            text += f", plus {prefix}${max(image_fees):g} per input image on every output file"
+        return text
     return "usage-based price, see the model page"
 
 
