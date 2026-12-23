@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import requests
 
 API_URL = "https://api.wiro.ai/v1"
-USER_AGENT = "wiro-dify-plugin/0.2.5 (+https://github.com/wiroai/Wiro-Dify-Plugin)"
+USER_AGENT = "wiro-dify-plugin/0.2.6 (+https://github.com/wiroai/Wiro-Dify-Plugin)"
 
 # Output files are served from Wiro AI's CDN. Nothing else is downloaded.
 OUTPUT_HOST_SUFFIX = ".wiro.ai"
@@ -334,8 +334,8 @@ class WiroClient:
             raise WiroError("Wiro AI started the workflow but returned no run token. Check the run on wiro.ai.")
         return str(token)
 
-    def workflow_run(self, token: str) -> dict:
-        return self._post("/Workflow/RunDetail", {"workflowtoken": token})
+    def workflow_run(self, token: str, timeout: Any = REQUEST_TIMEOUT) -> dict:
+        return self._post("/Workflow/RunDetail", {"workflowtoken": token}, timeout)
 
     def wait_workflow(self, token: str, timeout_seconds: float) -> dict:
         return self._wait(
@@ -343,6 +343,19 @@ class WiroClient:
             lambda body: (body.get("workflowrun") or {}).get("status") in WORKFLOW_FINAL,
             timeout_seconds,
         )
+
+    def with_workflow_charge(self, body: dict) -> dict:
+        """The RunDetail of a finished run with what the wallet paid for it, as with_charge does for a task."""
+        token = str((body.get("workflowrun") or {}).get("workflowtoken") or "")
+        for _ in range(CHARGE_READS):
+            time.sleep(1)
+            try:
+                current = self.workflow_run(token, CHARGE_TIMEOUT)
+            except WiroError:
+                continue
+            if (current.get("workflowrun") or {}).get("chargedcost") not in (None, ""):
+                return current
+        return body
 
     # -- Studio and agents ---------------------------------------------
 

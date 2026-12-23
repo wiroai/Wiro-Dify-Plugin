@@ -299,6 +299,55 @@ def test_the_cost_of_a_run_is_what_was_charged(monkeypatch, client, task, cost, 
     assert client.reads == reads
 
 
+class WorkflowClient(WiroClient):
+    """Workflow/RunDetail answers with these charges in turn, then with the last one."""
+
+    def __init__(self, *charges, status="completed"):
+        super().__init__({"api_key": "k"})
+        self.charges, self.status, self.timeouts = list(charges), status, []
+
+    def _post(self, path, body, timeout=None):
+        if path == "/Task/Detail":
+            raise WiroError("task-not-founded")
+        if path == "/Workflow/Detail":
+            return {"workflow": [{"contents": {}}]}
+        if path == "/Workflow/Run":
+            return {"workflowtoken": "tok"}
+        assert (path, body) == ("/Workflow/RunDetail", {"workflowtoken": "tok"})
+        self.timeouts.append(timeout)
+        charge = self.charges.pop(0) if len(self.charges) > 1 else self.charges[0]
+        if charge == "down":
+            raise WiroError("HTTP 502")
+        run = {"workflowtoken": "tok", "workflowslug": "flow", "status": self.status, "totalcost": "0.15"}
+        return {"workflowrun": {**run, "chargedcost": charge}, "workflowrunnodes": []}
+
+
+@pytest.mark.parametrize("tool", ["run_workflow", "get_task"])
+@pytest.mark.parametrize(
+    ("charges", "cost", "words", "reads"),
+    [
+        ([None, None, "down", "0.06"], "0.06", "$0.06", 3),
+        ([None], "0.15", "$0.15 (list price)", 5),  # when the charge does not come in time
+        (["0"], "0", "$0", 0),
+    ],
+)
+def test_the_cost_of_a_workflow_is_what_was_charged(monkeypatch, tool, charges, cost, words, reads):
+    monkeypatch.setattr("wiroapi.client.time.sleep", lambda _seconds: None)
+    client = WorkflowClient(*charges)
+    name, given = {
+        "run_workflow": ("RunWorkflowTool", {"workflow": "flow"}),
+        "get_task": ("GetTaskTool", {"task": "tok"}),
+    }[tool]
+    cls = load_class(f"tools/{tool}.py", name)
+    monkeypatch.setitem(cls._invoke.__globals__, "client_for", lambda _tool: client)
+    runner = Recorder()
+    runner._workflow_run = lambda *args: cls._workflow_run(runner, *args)
+    messages = list(cls._invoke(runner, given))
+    assert messages[0][1] == f"Workflow flow finished for {words}."
+    assert messages[-1][1]["cost_usd"] == cost
+    assert client.timeouts[1:] == [3] * reads  # a read that hangs must not hold the result
+
+
 def test_a_studio_run_is_shown_at_what_was_charged():
     run = {"id": "7", "totalcost": "0.15"}
     assert ChargingClient(60, "0.06").charged(run) == {**run, "chargedcost": "0.06"}
