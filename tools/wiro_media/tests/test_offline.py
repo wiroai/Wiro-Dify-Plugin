@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import re
 import subprocess
 from pathlib import Path
 
@@ -103,6 +104,36 @@ def test_price_text():
     assert price_text([{"price": 8e-05, "priceMethod": "per-input-character"}]).startswith("usage-based")
     assert price_text([{"price": 0.02, "priceMethod": "per-input-video-second"}]).startswith("usage-based")
     assert price_text(None) == "price on the model page"
+
+
+def test_price_text_names_the_price_of_an_input_image():
+    def text(*rows, method="per-output-file"):
+        return price_text([{"price": price, "priceMethod": method, "priceInput": fee} for price, fee in rows])
+
+    plus = "from $0.006 per output file, plus"
+    assert text((0.211, 0.01), (0.006, 0.01)) == f"{plus} $0.01 per input image on every output file"
+    assert text((0.211, 0.02), (0.006, 0)) == f"{plus} up to $0.02 per input image on every output file"
+    assert text((0.211, 0), (0.006, None)) == "from $0.006 per output file"
+    assert text((0.05, 0.01), method="per-run") == "$0.05 per run"
+
+
+@pytest.mark.parametrize(
+    ("price", "fee", "images", "files", "charge"),
+    [
+        (0.006, 0.01, 0, 1, 0.006),
+        (0.006, 0.01, 1, 1, 0.016),
+        (0.006, 0.01, 2, 3, 0.078),
+        (0.025, 0.01, 1, 2, 0.07),
+        (0.025, 0.01, 3, 1, 0.055),
+        (0.03, None, 2, 2, 0.06),
+        (0.05, 0.01, 1, 4, 0.24),
+        (0.211, 0.01, 16, 10, 3.71),
+    ],
+)
+def test_the_amounts_in_the_price_text_add_up_to_what_a_run_pays(price, fee, images, files, charge):
+    text = price_text([{"inputs": {}, "price": price, "priceMethod": "per-output-file", "priceInput": fee}])
+    per_file, *per_image = map(float, re.findall(r"\$([\d.]+)", text))
+    assert round(files * (per_file + images * sum(per_image)), 6) == charge
 
 
 def test_json_object_input():

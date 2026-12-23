@@ -98,7 +98,7 @@ Files up to 50 MB come back as Dify files, which matches Dify's default plugin f
 
 ## Pricing
 
-Each run is billed to your Wiro AI project at the model's price, and the cost of every run is in the tool's output. Run Workflow shows the run's total cost, and Ask Studio the cost of Studio's chat and of the models it ran. Search Models and Get Model Parameters show prices before you run anything. See [pricing](https://wiro.ai/docs/pricing) and each model's page on [wiro.ai/models](https://wiro.ai/models).
+Each run is billed to your Wiro AI project at the model's price, and the cost of every run is in the tool's output. Run Workflow shows the run's total cost, and Ask Studio the cost of Studio's chat and of the models it ran. Search Models and Get Model Parameters show prices before you run anything. With some models, each input image adds to the price of every output file, and these two tools say how much. See [pricing](https://wiro.ai/docs/pricing) and each model's page on [wiro.ai/models](https://wiro.ai/models).
 
 ## Links
 
