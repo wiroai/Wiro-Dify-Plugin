@@ -159,7 +159,7 @@ def send_files(tool: Any, client: WiroClient, outputs: Iterable[dict], prefix: s
 
 
 def task_cost(task: Mapping[str, Any]) -> Any:
-    """What the wallet paid for a task, or its list price while the charge is not booked."""
+    """What the wallet paid for a task or a workflow run, or its list price while the charge is not booked."""
     charged = task.get("chargedcost")
     return task.get("totalcost") if charged in (None, "") else charged
 
@@ -343,11 +343,15 @@ def deliver_workflow(tool: Any, client: WiroClient, body: dict, slug: str) -> Ge
         detail = "; ".join(problems) or "no step reported why"
         raise ValueError(f"Workflow {slug} ended as {status}: {detail}")
 
+    # Any step can have a discount, so the charge is waited for whenever it is not booked yet.
+    if run.get("chargedcost") in (None, ""):
+        body = client.with_workflow_charge(body)
+        run = body.get("workflowrun") or {}
     record: dict[str, Any] = {
         "workflow": slug,
         "run_token": run.get("workflowtoken"),
         "status": status,
-        "cost_usd": run.get("chargedcost") if run.get("chargedcost") is not None else run.get("totalcost"),
+        "cost_usd": task_cost(run),
         "elapsed_seconds": run.get("elapsedseconds"),
         "results": {},
     }
@@ -362,6 +366,8 @@ def deliver_workflow(tool: Any, client: WiroClient, body: dict, slug: str) -> Ge
             record["results"][result["name"]] = {"text": result["text"]}
             lines.append(f"{result['name']}: {result['text']}")
     cost = money(record["cost_usd"])
+    if cost and run.get("chargedcost") in (None, ""):
+        cost += " (list price)"
     head = f"Workflow {slug} finished" + (f" for {cost}." if cost else ".")
     yield tool.create_text_message("\n".join([head, *lines]))
     yield tool.create_json_message(record)
