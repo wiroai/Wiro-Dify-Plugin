@@ -4,13 +4,14 @@ import hashlib
 import hmac
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from conftest import load_class
 from wiroapi.client import WiroClient, WiroError, split_model_id
-from wiroapi.describe import price_text
+from wiroapi.describe import discount_of, model_card, price_text
 from wiroapi.params import default_value, fill_required, image_param, put_files, ratio_param
 from wiroapi.tooling import deliver, parse_json_object, still_running
 
@@ -115,6 +116,50 @@ def test_price_text_names_the_price_of_an_input_image():
     assert text((0.211, 0.02), (0.006, 0)) == f"{plus} up to $0.02 per input image on every output file"
     assert text((0.211, 0), (0.006, None)) == "from $0.006 per output file"
     assert text((0.05, 0.01), method="per-run") == "$0.05 per run"
+
+
+def test_price_text_takes_the_discount_off():
+    h3 = [{"price": 0.15, "priceMethod": "per-run"}, {"price": 0.5, "priceMethod": "per-run"}]
+    fee = [{"price": 0.006, "priceMethod": "per-output-file", "priceInput": 0.01}]
+    reported = [{"price": 0, "priceMethod": "reported-price"}]
+    assert price_text(h3, 60) == "from $0.06 per run (after a 60% discount)"
+    plus = "plus $0.005 per input image on every output file"
+    assert price_text(fee, 50) == f"$0.003 per output file, {plus} (after a 50% discount)"
+    listed = "a 50% discount comes off the listed rates"
+    assert price_text(reported, 50) == f"usage-based price, see the model page; {listed}"
+    assert price_text(None, 50) == f"price on the model page; {listed}"
+    assert price_text([{"price": 0.001, "priceMethod": "per-run"}], 95).startswith("$0.00005 per run")
+    for rows in (h3, reported, None):
+        assert price_text(rows, 100) == "free, with a 100% discount"
+
+
+def test_each_key_reads_its_own_discount(monkeypatch):
+    discounts = {"key-a": 50, "key-b": None}
+    asked = []
+
+    def post(self, path, body, timeout):
+        asked.append(self.api_key)
+        return {"tool": [{"discount": discounts[self.api_key]}]}
+
+    monkeypatch.setattr(WiroClient, "_post", post)
+    monkeypatch.setattr(WiroClient, "_detail_cache", {})
+    first, second = WiroClient({"api_key": "key-a"}), WiroClient({"api_key": "key-b"})
+    read = [client.model_detail("wiro/x")["discount"] for client in (first, second, first, second)]
+    assert read == [50, None, 50, None] and asked == ["key-a", "key-b"]
+    # An answer that is too old goes when the next one is kept.
+    later = time.monotonic() + 601
+    monkeypatch.setattr("wiroapi.client.time.monotonic", lambda: later)
+    first.model_detail("wiro/x")
+    assert len(WiroClient._detail_cache) == 1 and asked == ["key-a", "key-b", "key-a"]
+
+
+def test_discount_of_a_model():
+    values = (60, "12.5", 100, 0, None, "", "x", 150, -5)
+    assert [discount_of({"discount": value}) for value in values] == [60, 12.5, 100, 0, 0, 0, 0, 0, 0]
+    assert discount_of({}) == 0
+    model = {"cleanslugowner": "wiro", "cleanslugproject": "x", "discount": 60}
+    card = model_card({**model, "dynamicprice": '[{"inputs": {}, "price": 0.15, "priceMethod": "per-run"}]'})
+    assert card["price"] == "$0.06 per run (after a 60% discount)"
 
 
 @pytest.mark.parametrize(

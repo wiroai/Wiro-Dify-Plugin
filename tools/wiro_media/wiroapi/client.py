@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 import requests
 
 API_URL = "https://api.wiro.ai/v1"
-USER_AGENT = "wiro-dify-plugin/0.2.4 (+https://github.com/wiroai/Wiro-Dify-Plugin)"
+USER_AGENT = "wiro-dify-plugin/0.2.5 (+https://github.com/wiroai/Wiro-Dify-Plugin)"
 
 # Output files are served from Wiro AI's CDN. Nothing else is downloaded.
 OUTPUT_HOST_SUFFIX = ".wiro.ai"
@@ -27,6 +27,8 @@ REQUEST_TIMEOUT = (10, 60)
 UPLOAD_TIMEOUT = (10, 300)
 DOWNLOAD_TIMEOUT = (10, 300)
 CATALOG_CACHE_SECONDS = 600
+CHARGE_READS = 5
+CHARGE_TIMEOUT = 3
 UPLOAD_MAX_BYTES = 100 * 1024 * 1024
 
 
@@ -86,11 +88,9 @@ class WiroClient:
             headers.update({"x-nonce": nonce, "x-signature": signature})
         return headers
 
-    def _post(self, path: str, body: Mapping[str, Any]) -> dict:
+    def _post(self, path: str, body: Mapping[str, Any], timeout: Any = REQUEST_TIMEOUT) -> dict:
         try:
-            response = self.session.post(
-                f"{API_URL}{path}", json=body, headers=self._headers(), timeout=REQUEST_TIMEOUT
-            )
+            response = self.session.post(f"{API_URL}{path}", json=body, headers=self._headers(), timeout=timeout)
         except requests.RequestException as exc:
             raise WiroError("Could not reach Wiro AI. Check the network and try again.") from exc
         return self._read(response)
@@ -131,7 +131,7 @@ class WiroClient:
 
     # -- catalog --------------------------------------------------------
 
-    _detail_cache: dict[str, tuple[float, dict]] = {}
+    _detail_cache: dict[tuple[str, str], tuple[float, dict]] = {}
     _detail_lock = threading.Lock()
 
     def list_models(self, category: str | None = None, search: str | None = None, limit: int = 50) -> list[dict]:
@@ -149,20 +149,23 @@ class WiroClient:
             body["search"] = search
         return list(self._post("/Tool/List", body).get("tool") or [])
 
-    def model_detail(self, model_id: str) -> dict:
+    def model_detail(self, model_id: str, timeout: Any = REQUEST_TIMEOUT) -> dict:
         owner, project = split_model_id(model_id)
-        key = f"{owner}/{project}"
+        # The answer holds the discount of the key that asked, so no key reads another's.
+        key = (hashlib.sha256(self.api_key.encode()).hexdigest(), f"{owner}/{project}")
         now = time.monotonic()
         with self._detail_lock:
             cached = self._detail_cache.get(key)
             if cached and now - cached[0] < CATALOG_CACHE_SECONDS:
                 return cached[1]
-        body = self._post("/Tool/Detail", {"slugowner": owner, "slugproject": project})
+        body = self._post("/Tool/Detail", {"slugowner": owner, "slugproject": project}, timeout)
         tools = body.get("tool") or []
         if not tools:
-            raise WiroError(f"Wiro AI has no model called {key}. Find model IDs with Search Models.")
+            raise WiroError(f"Wiro AI has no model called {owner}/{project}. Find model IDs with Search Models.")
         detail = tools[0]
         with self._detail_lock:
+            for old in [k for k, (read, _) in self._detail_cache.items() if now - read >= CATALOG_CACHE_SECONDS]:
+                del self._detail_cache[old]
             self._detail_cache[key] = (now, detail)
         return detail
 
@@ -227,9 +230,9 @@ class WiroClient:
             )
         return str(taskid or ""), str(token)
 
-    def task(self, token: str | None = None, taskid: str | None = None) -> dict:
+    def task(self, token: str | None = None, taskid: str | None = None, timeout: Any = REQUEST_TIMEOUT) -> dict:
         body: dict[str, str] = {"tasktoken": token} if token else {"taskid": str(taskid or "")}
-        tasks = self._post("/Task/Detail", body).get("tasklist") or []
+        tasks = self._post("/Task/Detail", body, timeout).get("tasklist") or []
         if not tasks:
             raise WiroError("Wiro AI has no task with this reference in your project.")
         return tasks[0]
@@ -254,6 +257,27 @@ class WiroClient:
                 raise TaskStillRunning(current)
             interval = 2 if elapsed < 15 else 5 if elapsed < 60 else 10
             time.sleep(min(interval, max(0.5, timeout_seconds - elapsed)))
+
+    def charged(self, task: dict) -> dict:
+        """A task of /Studio/Tasks, which has only the list price, with what the wallet paid for it."""
+        try:
+            current = self.task(taskid=str(task.get("id") or ""), timeout=CHARGE_TIMEOUT)
+            return {**task, "chargedcost": current.get("chargedcost")}
+        except WiroError:
+            return task
+
+    def with_charge(self, task: dict) -> dict:
+        """A finished task with what the wallet paid for it (chargedcost), which Wiro AI books a moment after
+        the task ends. The task comes back as it is when the charge takes longer than a few seconds."""
+        for _ in range(CHARGE_READS):
+            time.sleep(1)
+            try:
+                current = self.task(token=str(task.get("socketaccesstoken") or ""), timeout=CHARGE_TIMEOUT)
+            except WiroError:
+                continue
+            if current.get("chargedcost") not in (None, ""):
+                return current
+        return task
 
     # -- multipart and text --------------------------------------------
 

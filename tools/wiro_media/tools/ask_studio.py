@@ -6,7 +6,7 @@ from dify_plugin.entities import I18nObject, ParameterOption
 from dify_plugin.entities.tool import ToolInvokeMessage
 
 from wiroapi.client import StillRunning, WiroError
-from wiroapi.tooling import as_list, client_for, deliver_reply, file_parts, still_running_reply, wait_value
+from wiroapi.tooling import as_list, client_for, deliver_reply, file_parts, still_running_reply, task_cost, wait_value
 
 DEFAULT_SESSION = "dify"
 
@@ -48,19 +48,19 @@ class AskStudioTool(Tool):
                 return
             text = str(reply.get("response") or "")
             runs = [
-                task
+                client.charged(task)
                 for task in client.studio_tasks(50)
                 if any(o.get("url") and o["url"] in text for o in task.get("outputs") or [])
             ]
             chat_cost = float(reply.get("tokencost") or 0) / 100
-            run_cost = sum(float(task.get("totalcost") or 0) for task in runs)
+            run_cost = sum(float(task_cost(task) or 0) for task in runs)
             record.update(
                 {
                     "chat_cost_usd": round(chat_cost, 6),
                     "model_runs": [
                         {
                             "model": f"{(t.get('model') or {}).get('slugowner')}/{(t.get('model') or {}).get('slugproject')}",
-                            "cost_usd": t.get("totalcost"),
+                            "cost_usd": task_cost(t),
                         }
                         for t in runs
                     ],
