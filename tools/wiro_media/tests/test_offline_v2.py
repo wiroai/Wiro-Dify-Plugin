@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from conftest import PLUGIN_ROOT, FakeFile, load_class
+from wiroapi.client import WiroClient, WiroError
 from wiroapi.generate import Setting, build_parameters
 from wiroapi.params import match_option, media_param, put_files
 from wiroapi.tooling import (
@@ -244,6 +245,63 @@ def test_text_outputs_become_text():
         rows, texts = stop.value
     assert texts == ["Hello world"] and rows[0]["mime_type"] == "text/plain"
     assert messages[0][0] == "blob"
+
+
+class ChargingClient(WiroClient):
+    """Task/Detail answers with these charges in turn, then with none."""
+
+    def __init__(self, discount, *charges):
+        super().__init__({"api_key": "k"})
+        self.discount, self.charges, self.reads = discount, list(charges), 0
+
+    def model_detail(self, model_id):
+        if self.discount == "down":
+            raise WiroError("HTTP 502")
+        return {"discount": self.discount}
+
+    def task(self, token=None, taskid=None, timeout=None):
+        assert timeout == 3, "a read that hangs must not hold the result"
+        self.reads += 1
+        charge = self.charges.pop(0) if self.charges else None
+        if charge == "down":
+            raise WiroError("HTTP 502")
+        return {**FINISHED, "chargedcost": charge}
+
+
+FINISHED = {
+    "id": "7",
+    "socketaccesstoken": "tok",
+    "pexit": "0",
+    "status": "task_postprocess_end",
+    "outputs": [],
+    "totalcost": "0.15",
+    "chargedcost": None,
+}
+
+
+@pytest.mark.parametrize(
+    ("client", "task", "cost", "reads"),
+    [
+        (ChargingClient(60, None, "down", "0.06"), FINISHED, "0.06", 3),
+        (ChargingClient(60), FINISHED, "0.15", 5),  # the list price when the charge does not come in time
+        (ChargingClient(None, "0.15"), FINISHED, "0.15", 0),  # without a discount nothing waits for it
+        (ChargingClient("down"), FINISHED, "0.15", 0),
+        (ChargingClient(100), {**FINISHED, "chargedcost": "0"}, "0", 0),
+        (ChargingClient(60), {**FINISHED, "chargedcost": "0.06"}, "0.06", 0),
+    ],
+)
+def test_the_cost_of_a_run_is_what_was_charged(monkeypatch, client, task, cost, reads):
+    monkeypatch.setattr("wiroapi.client.time.sleep", lambda _seconds: None)
+    messages = list(deliver(Recorder(), client, task, "wiro/minimax-h3-turbo"))
+    assert messages[-1][1]["cost_usd"] == cost
+    assert messages[0][1].startswith(f"wiro/minimax-h3-turbo made 0 files for ${cost}.")
+    assert client.reads == reads
+
+
+def test_a_studio_run_is_shown_at_what_was_charged():
+    run = {"id": "7", "totalcost": "0.15"}
+    assert ChargingClient(60, "0.06").charged(run) == {**run, "chargedcost": "0.06"}
+    assert ChargingClient(60, "down").charged(run) == run
 
 
 def test_transcript_text_is_cleaned_and_the_file_kept():

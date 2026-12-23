@@ -10,13 +10,14 @@ import json
 import mimetypes
 import re
 import uuid
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from dify_plugin.entities import I18nObject, ParameterOption
 
 from wiroapi.client import TaskStillRunning, WiroClient, WiroError
+from wiroapi.describe import discount_of
 
 # Dify keeps plugin files up to 50 MB by default (PLUGIN_MAX_FILE_SIZE).
 MAX_ATTACH_BYTES = 50 * 1024 * 1024
@@ -157,13 +158,30 @@ def send_files(tool: Any, client: WiroClient, outputs: Iterable[dict], prefix: s
     return rows, texts
 
 
+def task_cost(task: Mapping[str, Any]) -> Any:
+    """What the wallet paid for a task, or its list price while the charge is not booked."""
+    charged = task.get("chargedcost")
+    return task.get("totalcost") if charged in (None, "") else charged
+
+
+def with_charge(client: WiroClient, task: dict, model_id: str) -> dict:
+    """The task with its charge. Without a discount the charge is the list price, so nothing waits for it."""
+    if task.get("chargedcost") not in (None, "") or not task.get("socketaccesstoken"):
+        return task
+    try:
+        discount = discount_of(client.model_detail(model_id))
+    except WiroError:
+        return task
+    return client.with_charge(task) if discount else task
+
+
 def task_record(task: dict, model_id: str) -> dict:
     return {
         "task_id": str(task.get("id") or ""),
         "task_token": str(task.get("socketaccesstoken") or ""),
         "model": model_id,
         "status": task.get("status"),
-        "cost_usd": task.get("totalcost"),
+        "cost_usd": task_cost(task),
         "elapsed_seconds": task.get("elapsedseconds"),
     }
 
@@ -222,6 +240,7 @@ def deliver(
         reason = str(task.get("debugerror") or "").strip()[:500] or "the model reported an error"
         raise ValueError(f"{model_id} could not finish task {task.get('id')}: {reason}")
 
+    task = with_charge(client, task, model_id)
     record = task_record(task, model_id)
     files, file_texts = yield from send_files(tool, client, task.get("outputs") or [], model_id)
     text = model_text(task) or "\n\n".join(t for t in file_texts if t)
@@ -232,7 +251,7 @@ def deliver(
         record["text"] = text
     if notes:
         record["notes"] = notes
-    cost = money(task.get("totalcost"))
+    cost = money(task_cost(task))
 
     if text:
         yield tool.create_text_message(text)
