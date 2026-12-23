@@ -254,7 +254,8 @@ class ChargingClient(WiroClient):
         super().__init__({"api_key": "k"})
         self.discount, self.charges, self.reads = discount, list(charges), 0
 
-    def model_detail(self, model_id):
+    def model_detail(self, model_id, timeout):
+        assert timeout == 3, "a read that hangs must not hold the result"
         if self.discount == "down":
             raise WiroError("HTTP 502")
         return {"discount": self.discount}

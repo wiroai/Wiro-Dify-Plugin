@@ -149,7 +149,7 @@ class WiroClient:
             body["search"] = search
         return list(self._post("/Tool/List", body).get("tool") or [])
 
-    def model_detail(self, model_id: str) -> dict:
+    def model_detail(self, model_id: str, timeout: Any = REQUEST_TIMEOUT) -> dict:
         owner, project = split_model_id(model_id)
         # The answer holds the discount of the key that asked, so no key reads another's.
         key = (hashlib.sha256(self.api_key.encode()).hexdigest(), f"{owner}/{project}")
@@ -158,7 +158,7 @@ class WiroClient:
             cached = self._detail_cache.get(key)
             if cached and now - cached[0] < CATALOG_CACHE_SECONDS:
                 return cached[1]
-        body = self._post("/Tool/Detail", {"slugowner": owner, "slugproject": project})
+        body = self._post("/Tool/Detail", {"slugowner": owner, "slugproject": project}, timeout)
         tools = body.get("tool") or []
         if not tools:
             raise WiroError(f"Wiro AI has no model called {owner}/{project}. Find model IDs with Search Models.")

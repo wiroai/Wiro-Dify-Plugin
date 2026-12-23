@@ -137,7 +137,7 @@ def test_each_key_reads_its_own_discount(monkeypatch):
     discounts = {"key-a": 50, "key-b": None}
     asked = []
 
-    def post(self, path, body):
+    def post(self, path, body, timeout):
         asked.append(self.api_key)
         return {"tool": [{"discount": discounts[self.api_key]}]}
 

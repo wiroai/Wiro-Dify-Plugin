@@ -16,7 +16,7 @@ from typing import Any
 
 from dify_plugin.entities import I18nObject, ParameterOption
 
-from wiroapi.client import TaskStillRunning, WiroClient, WiroError
+from wiroapi.client import CHARGE_TIMEOUT, TaskStillRunning, WiroClient, WiroError
 from wiroapi.describe import discount_of
 
 # Dify keeps plugin files up to 50 MB by default (PLUGIN_MAX_FILE_SIZE).
@@ -169,7 +169,7 @@ def with_charge(client: WiroClient, task: dict, model_id: str) -> dict:
     if task.get("chargedcost") not in (None, "") or not task.get("socketaccesstoken"):
         return task
     try:
-        discount = discount_of(client.model_detail(model_id))
+        discount = discount_of(client.model_detail(model_id, CHARGE_TIMEOUT))
     except WiroError:
         return task
     return client.with_charge(task) if discount else task
